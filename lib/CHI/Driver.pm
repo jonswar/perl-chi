@@ -301,7 +301,7 @@ sub get {
             my $busy_lock_time = $time + parse_duration($busy_lock);
             $obj->set_early_expires_at($busy_lock_time);
             $obj->set_expires_at($busy_lock_time);
-            $self->set_object( $key, $obj );
+            $self->set_object( $self->transform_key($key), $obj );
         }
 
         return undef;
@@ -514,7 +514,7 @@ sub expire {
         my $expires_at = $time - 1;
         $obj->set_early_expires_at($expires_at);
         $obj->set_expires_at($expires_at);
-        $self->set_object( $key, $obj );
+        $self->set_object( $self->transform_key($key), $obj );
     }
 }
 
