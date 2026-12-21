@@ -129,11 +129,17 @@ sub write_file {
 
     my $uuid;
     my $suffix = 0;
+    my $pid    = $$;
+
+    # A forked child or a new thread inherits $uuid and $suffix and must not
+    # continue the parent's sequence.
+    sub CLONE { undef $uuid }
 
     sub unique_id {
-        if ( !$suffix || !defined($uuid) ) {
+        if ( !$suffix || !defined($uuid) || $pid != $$ ) {
             my $ug = Data::UUID->new();
             $uuid = $ug->create_hex();
+            $pid  = $$;
         }
         my $hex = sprintf( '%s%04x', $uuid, $suffix );
         $suffix = ( $suffix + 1 ) & 0xffff;
