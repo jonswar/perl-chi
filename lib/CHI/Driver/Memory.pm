@@ -41,8 +41,8 @@ sub fetch {
 
     my $data = $self->{datastore}->{ $self->{namespace} }->{$key};
     if ( $self->{is_size_aware} && defined($data) ) {
-        $self->{datastore}->{ CHI_Meta_Namespace() }->{last_used_time}->{$key}
-          = time;
+        $self->{datastore}->{ CHI_Meta_Namespace() }->{last_used_time}
+          ->{ $self->{namespace} }->{$key} = time;
     }
     return $data;
 }
@@ -52,8 +52,8 @@ sub store {
 
     $self->{datastore}->{ $self->{namespace} }->{$key} = $data;
     if ( $self->{is_size_aware} ) {
-        $self->{datastore}->{ CHI_Meta_Namespace() }->{last_used_time}->{$key}
-          = time;
+        $self->{datastore}->{ CHI_Meta_Namespace() }->{last_used_time}
+          ->{ $self->{namespace} }->{$key} = time;
     }
 }
 
@@ -61,18 +61,18 @@ sub remove {
     my ( $self, $key ) = @_;
 
     delete $self->{datastore}->{ $self->{namespace} }->{$key};
-    delete $self->{datastore}->{ CHI_Meta_Namespace() }->{last_used_time}
-      ->{$key};
+    my $meta = $self->{datastore}->{ CHI_Meta_Namespace() };
+    my $times = $meta && $meta->{last_used_time};
+    delete $times->{ $self->{namespace} }->{$key}
+      if $times && $times->{ $self->{namespace} };
 }
 
 sub clear {
     my ($self) = @_;
 
-    if ( $self->{is_size_aware} ) {
-        my $last_used =
-          $self->{datastore}->{ CHI_Meta_Namespace() }->{last_used_time};
-        delete @{$last_used}{ keys %{ $self->{datastore}->{ $self->{namespace} } } };
-    }
+    my $meta = $self->{datastore}->{ CHI_Meta_Namespace() };
+    my $times = $meta && $meta->{last_used_time};
+    delete $times->{ $self->{namespace} } if $times;
     $self->{datastore}->{ $self->{namespace} } = {};
 }
 
@@ -92,7 +92,8 @@ sub discard_policy_lru {
     my ($self) = @_;
 
     my $last_used_time =
-      $self->{datastore}->{ CHI_Meta_Namespace() }->{last_used_time};
+      $self->{datastore}->{ CHI_Meta_Namespace() }->{last_used_time}
+      ->{ $self->{namespace} };
     my @keys_in_lru_order =
       sort { $last_used_time->{$a} <=> $last_used_time->{$b} } $self->get_keys;
     return sub {
