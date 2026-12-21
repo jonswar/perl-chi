@@ -23,7 +23,15 @@ has 'dir_create_mode'   => ( is => 'ro', isa => Int, default => sub { oct(775) }
 has 'file_create_mode'  => ( is => 'ro', isa => Int, default => sub { oct(666) } );
 has 'file_extension'    => ( is => 'ro', isa => Str, default => sub { '.dat' } );
 has 'path_to_namespace' => ( is => 'lazy' );
-has 'root_dir'          => ( is => 'ro', isa => Str, default => sub { catdir( tmpdir(), 'chi-driver-file' ) } );
+has 'root_dir'          => (
+    is => 'ro', isa => Str,
+    default => sub {
+        $_[0]->{_default_root} = 1;
+        return _default_root_dir();
+    },
+);
+
+sub _default_root_dir { catdir( tmpdir(), 'chi-driver-file-' . $> ) }
 
 sub BUILDARGS {
     my ( $class, %params ) = @_;
@@ -66,6 +74,24 @@ sub unescape_key {
     my ( $self, $key ) = @_;
 
     return $self->unescape_for_filename($key);
+}
+
+# Recheck on each access. Never follow a symlink or change permissions
+# on an existing directory in a shared temporary directory.
+sub _check_default_root {
+    my ($self) = @_;
+
+    return if !$self->{_default_root} || $^O eq 'MSWin32';
+    my $root = $self->root_dir;
+    my @stat = lstat($root);
+    if ( !@stat && $!{ENOENT} ) {
+        mkdir( $root, 0700 ) or $!{EEXIST}
+          or die "cannot create cache root '$root': $!\n";
+        @stat = lstat($root);
+    }
+    die "cannot inspect cache root '$root': $!\n" unless @stat;
+    die "cache root '$root' must be a private directory owned by uid $>\n"
+      unless -d _ && $stat[4] == $> && !( $stat[2] & 0077 );
 }
 
 sub fetch {
@@ -121,6 +147,7 @@ sub remove {
 sub clear {
     my ($self) = @_;
 
+    $self->_check_default_root;
     my $namespace_dir = $self->path_to_namespace;
     return if !-d $namespace_dir;
     my $renamed_dir = join( ".", $namespace_dir, unique_id() );
@@ -143,6 +170,7 @@ sub get_keys {
 sub _collect_keys_via_file_find {
     my ( $self, $filepaths, $wanted ) = @_;
 
+    $self->_check_default_root;
     my $namespace_dir = $self->path_to_namespace;
     return () if !-d $namespace_dir;
 
@@ -172,6 +200,7 @@ sub generate_temporary_filename {
 sub get_namespaces {
     my ($self) = @_;
 
+    $self->_check_default_root;
     my $root_dir = $self->root_dir();
     return () if !-d $root_dir;
     my @contents = read_dir($root_dir);
@@ -188,6 +217,7 @@ sub path_to_key {
     my ( $self, $key, $dir_ref ) = @_;
     return undef if !defined($key);
 
+    $self->_check_default_root;
     my @paths = ( $self->path_to_namespace );
 
     my $orig_key = $key;
@@ -286,10 +316,14 @@ addition to the L<CHI|general constructor options/constructor>.
 
 =item root_dir
 
-The location in the filesystem that will hold the root of the cache.  Defaults
-to a directory called 'chi-driver-file' under the OS default temp directory
-(e.g. '/tmp' on UNIX). This directory will be created as needed on the first
-cache set.
+The cache root defaults to C<< chi-driver-file-<uid> >> in the system
+temporary directory, using the effective user ID at construction time.
+Except on Windows, the driver creates the default directory with mode
+C<0700> and rejects symlinks, directories owned by another user, and
+directories with group or other permissions.
+
+To share a cache between users, set C<root_dir> explicitly. The above
+checks apply only to the default directory.
 
 =item depth
 
