@@ -39,17 +39,22 @@ sub BUILD {
 sub fetch {
     my ( $self, $key ) = @_;
 
-    if ( $self->{is_size_aware} ) {
+    my $data = $self->{datastore}->{ $self->{namespace} }->{$key};
+    if ( $self->{is_size_aware} && defined($data) ) {
         $self->{datastore}->{ CHI_Meta_Namespace() }->{last_used_time}->{$key}
           = time;
     }
-    return $self->{datastore}->{ $self->{namespace} }->{$key};
+    return $data;
 }
 
 sub store {
     my ( $self, $key, $data ) = @_;
 
     $self->{datastore}->{ $self->{namespace} }->{$key} = $data;
+    if ( $self->{is_size_aware} ) {
+        $self->{datastore}->{ CHI_Meta_Namespace() }->{last_used_time}->{$key}
+          = time;
+    }
 }
 
 sub remove {
@@ -63,6 +68,11 @@ sub remove {
 sub clear {
     my ($self) = @_;
 
+    if ( $self->{is_size_aware} ) {
+        my $last_used =
+          $self->{datastore}->{ CHI_Meta_Namespace() }->{last_used_time};
+        delete @{$last_used}{ keys %{ $self->{datastore}->{ $self->{namespace} } } };
+    }
     $self->{datastore}->{ $self->{namespace} } = {};
 }
 
