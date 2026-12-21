@@ -1,17 +1,44 @@
-Notes for developers of CHI
+Notes for CHI developers
+========================
 
-All code should pass unit tests before being checked in. This includes
-* tidy.t, which will check that code has been tidied (and will tidy it for you otherwise) according to ./perltidyrc
-* critic.t, which will check that code passes Perl::Critic according to ./perlcriticrc
+CHI uses Dist::Zilla to build, test and release the distribution.
+Run the following commands from the repository root.
 
-Some tests are internal only, meaning you will run them, but not end-users. These are
-marked with 'use CHI::Test::InternalOnly' in the case of .t files, or 'sub internal_only {
-1 }' in the case of Test::Class classes.
+Setup
+-----
 
-You should install the latest versions of the following modules to ensure you can run the
-full suite of tests:
-* Perl::Tidy
-* Perl::Critic
-* Pod::Tidy
-* Cache::FastMmap
-* Cache::Memcached
+With Perl and cpanminus installed, install the build plugins and project
+dependencies listed in dist.ini:
+
+    cpanm Dist::Zilla Moose::Autobox
+    dzil authordeps --missing | cpanm
+    dzil listdeps --missing | cpanm
+
+Tests
+-----
+
+Run the tests before committing changes:
+
+    dzil test              # Distribution tests and author tests
+    dzil smoke --release   # Automated and release tests, as in Windows CI
+
+To run a single test directly against the working tree:
+
+    prove -l t/Driver-Memory.t
+
+The standard tests live in t/. Additional tests live in xt/author/,
+xt/smoke/ and xt/release/. Install Test::Pod for author tests and
+Cache::FastMmap for the optional FastMmap driver tests on supported
+platforms. The dependent module tests require Test::DependentModules
+and run only when CHI_TEST_MD is set to a true value.
+
+Build and release
+-----------------
+
+    dzil build             # Build the distribution directory and .tar.gz
+
+For a CPAN release, check the version in dist.ini and update Changes.
+Only run the following command when ready to publish. It runs release
+tests and asks for confirmation before uploading to CPAN.
+
+    dzil release
