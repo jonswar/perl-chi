@@ -10,11 +10,11 @@ my $cache =
 $cache->set( 'stored', 'value' );
 $cache->get("missing $_") for 1 .. 10;
 
-my $times = $datastore{ CHI_Meta_Namespace() }{last_used_time};
-my $last_used = $times->{ $cache->namespace };
-ok( exists $last_used->{stored}, 'a stored key has a last-used time' );
+my $lru = $datastore{ CHI_Meta_Namespace() }{lru};
+my $last_used = $lru->{ $cache->namespace }{last_used};
+ok( exists $last_used->{stored}, 'a stored key has an access number' );
 ok( !grep( { /^missing/ } keys %$last_used ),
     'a key that was looked up but never stored has none' );
 
 $cache->clear;
-ok( !exists $times->{ $cache->namespace }, 'clear removes the last-used times' );
+ok( !exists $lru->{ $cache->namespace }, 'clear removes the LRU state' );

@@ -36,13 +36,21 @@ sub BUILD {
     }
 }
 
+# Keep the sequence shared by all caches using this namespace and datastore.
+sub _record_access {
+    my ( $self, $key ) = @_;
+
+    my $lru = $self->{datastore}->{ CHI_Meta_Namespace() }->{lru}
+      ->{ $self->{namespace} } ||= {};
+    $lru->{last_used}->{$key} = ++$lru->{counter};
+}
+
 sub fetch {
     my ( $self, $key ) = @_;
 
     my $data = $self->{datastore}->{ $self->{namespace} }->{$key};
     if ( $self->{is_size_aware} && defined($data) ) {
-        $self->{datastore}->{ CHI_Meta_Namespace() }->{last_used_time}
-          ->{ $self->{namespace} }->{$key} = time;
+        $self->_record_access($key);
     }
     return $data;
 }
@@ -52,8 +60,7 @@ sub store {
 
     $self->{datastore}->{ $self->{namespace} }->{$key} = $data;
     if ( $self->{is_size_aware} ) {
-        $self->{datastore}->{ CHI_Meta_Namespace() }->{last_used_time}
-          ->{ $self->{namespace} }->{$key} = time;
+        $self->_record_access($key);
     }
 }
 
@@ -62,17 +69,17 @@ sub remove {
 
     delete $self->{datastore}->{ $self->{namespace} }->{$key};
     my $meta = $self->{datastore}->{ CHI_Meta_Namespace() };
-    my $times = $meta && $meta->{last_used_time};
-    delete $times->{ $self->{namespace} }->{$key}
-      if $times && $times->{ $self->{namespace} };
+    my $lru = $meta && $meta->{lru};
+    delete $lru->{ $self->{namespace} }->{last_used}->{$key}
+      if $lru && $lru->{ $self->{namespace} };
 }
 
 sub clear {
     my ($self) = @_;
 
     my $meta = $self->{datastore}->{ CHI_Meta_Namespace() };
-    my $times = $meta && $meta->{last_used_time};
-    delete $times->{ $self->{namespace} } if $times;
+    my $lru = $meta && $meta->{lru};
+    delete $lru->{ $self->{namespace} } if $lru;
     $self->{datastore}->{ $self->{namespace} } = {};
 }
 
@@ -91,11 +98,11 @@ sub get_namespaces {
 sub discard_policy_lru {
     my ($self) = @_;
 
-    my $last_used_time =
-      $self->{datastore}->{ CHI_Meta_Namespace() }->{last_used_time}
-      ->{ $self->{namespace} };
+    my $last_used =
+      $self->{datastore}->{ CHI_Meta_Namespace() }->{lru}
+      ->{ $self->{namespace} }->{last_used};
     my @keys_in_lru_order =
-      sort { $last_used_time->{$a} <=> $last_used_time->{$b} } $self->get_keys;
+      sort { $last_used->{$a} <=> $last_used->{$b} } $self->get_keys;
     return sub {
         shift(@keys_in_lru_order);
     };
