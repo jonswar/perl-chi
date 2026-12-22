@@ -136,7 +136,7 @@ sub extra_test_keys {
         '',        '2',
         'medium2', 'foo',
         'hashref', 'test_namespace_types',
-        "utf8",    "encoded",
+        "utf8",    "encoded", encode( utf8 => "Have \x{263a} a nice day" ),
         "binary", ( map { "done$_" } ( 0 .. 2 ) ),
         ( map { "key$_" } ( 0 .. 20 ) )
     );
@@ -163,13 +163,12 @@ sub test_encode : Tests {
     ok( !Encode::is_utf8($binary_off), "!is_utf8(binary_off)" );
     ok( Encode::is_utf8($binary_on),   "is_utf8(binary_on)" );
 
-    # Key maps to same thing whether encoded or non-encoded
+    # A character string and its UTF-8 bytes are distinct keys.
     #
     my $value = time;
     $cache->set( $utf8, $value );
     is( $cache->get($utf8), $value, "get" );
-    is( $cache->get($encoded),
-        $value, "encoded and non-encoded map to same value" );
+    is( $cache->get($encoded), undef, "encoded key is distinct" );
 
     # Key maps to same thing whether utf8 flag is off or on
     #
@@ -253,15 +252,15 @@ sub test_key_types : Tests {
         $check_keys_set->("after removal of key '$keyname'");
     }
 
-    # Confirm that transform_key is idempotent
+    # Enumerated keys must resolve to the original storage key.
     #
     foreach my $keyname ( @{ $self->{keynames} } ) {
         my $key   = $self->{keys}->{$keyname};
         my $value = $self->{values}->{$keyname};
         is(
-            $cache->transform_key( $cache->transform_key($key) ),
+            $cache->transform_key( $self->process_key( $cache, $key ) ),
             $cache->transform_key($key),
-            "transform_key is idempotent for '$keyname'"
+            "storage key round trip for '$keyname'"
         );
         $cache->clear();
         $cache->set( $key, $value );
@@ -1155,8 +1154,8 @@ sub process_keys {
 
 sub process_key {
     my ( $self, $cache, $key ) = @_;
-    return $cache->unescape_key(
-        $cache->escape_key( $cache->transform_key($key) ) );
+    return $cache->decode_key( $cache->unescape_key(
+        $cache->escape_key( $cache->transform_key($key) ) ) );
 }
 
 sub test_clear : Tests {

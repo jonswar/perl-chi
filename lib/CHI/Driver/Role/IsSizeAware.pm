@@ -57,7 +57,7 @@ around 'set_object' => sub {
     # If item exists, record its size so we can subtract it below
     #
     my $size_delta = 0;
-    if ( my $obj = $self->get_object($key) ) {
+    if ( my $obj = $self->_get_stored_object($key) ) {
         $size_delta = -1 * $obj->size;
     }
 

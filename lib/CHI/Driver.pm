@@ -329,7 +329,12 @@ sub get_object {
     my ( $self, $key ) = @_;
 
     croak "must specify key" unless defined($key);
-    $key = $self->transform_key($key);
+    return $self->_get_stored_object( $self->transform_key($key) );
+}
+
+# Internal callers may already have the encoded (and possibly digested) key.
+sub _get_stored_object {
+    my ( $self, $key ) = @_;
 
     my $data = $self->fetch($key) or return undef;
     my $obj = $self->unpack_from_data( $key, $data );
@@ -649,7 +654,7 @@ sub get_multi_arrayref {
         map {
             my $key = $transformed_keys->[$_];
             my $obj = $keyobjs->{$key};
-            $obj ? $self->get( $key, obj => $obj ) : undef
+            $obj ? $self->get( $keys->[$_], obj => $obj ) : undef
         } ( 0 .. $key_count - 1 )
     ];
 }
@@ -704,14 +709,17 @@ sub transform_key {
     if ( ref($key) ) {
         $key = $self->key_serializer->serialize($key);
     }
-    elsif ( Encode::is_utf8($key) && $key =~ /[^\x00-\xFF]/ ) {
-        $key = $self->encode_key($key);
-    }
+    $key = $self->encode_key($key);
     if ( length($key) > $self->max_key_length ) {
         $key = $self->digest_key($key);
     }
 
     return $key;
+}
+
+sub decode_key {
+    my ( $self, $key ) = @_;
+    return Encode::decode( utf8 => $key, Encode::FB_CROAK );
 }
 
 sub digest_key {

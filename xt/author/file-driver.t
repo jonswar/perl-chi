@@ -33,6 +33,12 @@ is( $file, 'db62ffe116024a7a4e1bd949c0e30dbae9b5db77.sha', 'SHA-1 digest' );
 #
 my $perm_cache = CHI->new( driver => 'File', root_dir => "t/permcache" );
 foreach my $keyname (@keynames) {
+    if ( $keyname eq 'mixed' ) {
+        # The legacy fixture contains a raw 0xf0 byte in its filename.
+        is( $perm_cache->get( $keys->{$keyname} ), undef, 'legacy Latin-1 key misses' );
+        ok( defined $perm_cache->fetch( $keys->{$keyname} ), 'legacy file exists' );
+        next;
+    }
     is( $perm_cache->get( $keys->{$keyname} ),
         $values->{$keyname}, "get $keyname from perm test cache" );
     my $obj = $perm_cache->get_object( $keys->{$keyname} );
