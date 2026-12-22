@@ -2,13 +2,22 @@ Revision history for CHI
 
 ** denotes an incompatible change
 
-0.62  Dec 22, 2026
+0.63  Dec 22, 2026
 
 * Security fixes
   - ** CVE-2026-140326 - Encode all keys as UTF-8 to distinguish Unicode
     strings from their byte sequences. Clear persistent caches or switch
     to a fresh namespace before upgrading. Old entries can otherwise
     resolve to the wrong key. Do not share a namespace across versions.
+  - Credits to Robert and CPANSec
+
+* Tests
+  - Verify that Memory, RawMemory and File keep Unicode keys and their
+    UTF-8 byte sequences separate.
+
+0.62  Dec 22, 2026
+
+* Security fixes
   - ** CVE-2026-140325 - File now defaults to chi-driver-file-<uid> in
     the system temporary directory. Except on Windows, the driver checks
     ownership and permissions and rejects symlinks. The old shared cache
