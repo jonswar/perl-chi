@@ -6,7 +6,7 @@ Unreleased
 
 * Tests
   - Fix the raw_values default check for Cache::FastMmap 1.45 and
-    later - RT #120705
+    later - RT #120705, #157630
 
 0.63  Dec 22, 2026
 
