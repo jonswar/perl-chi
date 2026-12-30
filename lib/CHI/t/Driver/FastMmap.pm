@@ -35,11 +35,15 @@ sub test_fm_cache : Tests {
     my %defaults = (
         unlink_on_exit => 0,
         empty_on_exit  => 0,
-        raw_values     => 1,
     );
     while ( my ( $key, $value ) = each(%defaults) ) {
         is( $fm_cache->{$key} || 0, $value, "$key = $value by default" );
     }
+
+    # CHI handles serialization, so it sets raw_values => 1 by default.
+    # FastMmap consumes this option without storing it, leaving serialize undefined.
+    is( $cache->{fm_params}{raw_values}, 1, 'raw_values = 1 by default' );
+    is( $fm_cache->{serialize}, undef, 'FastMmap serialization is disabled' );
 }
 
 sub test_parameter_passthrough : Tests {
