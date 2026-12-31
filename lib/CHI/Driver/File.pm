@@ -12,6 +12,8 @@ use File::Spec::Functions qw(catdir catfile splitdir tmpdir);
 use Log::Any qw($log);
 use Moo;
 use MooX::Types::MooseLike::Base qw(:all);
+use overload ();
+use Scalar::Util qw(blessed);
 use strict;
 use warnings;
 
@@ -25,6 +27,14 @@ has 'file_extension'    => ( is => 'ro', isa => Str, default => sub { '.dat' } )
 has 'path_to_namespace' => ( is => 'lazy' );
 has 'root_dir'          => (
     is => 'ro', isa => Str,
+    coerce => sub {
+        my ($value) = @_;
+        # Moo's Str check rejects Path::Tiny objects even though they
+        # stringify to paths. Only honor explicit string overloading so
+        # ordinary references cannot become directory names like HASH(...).
+        return "$value" if blessed($value) && overload::Method( $value, '""' );
+        return $value;
+    },
     default => sub {
         $_[0]->{_default_root} = 1;
         return _default_root_dir();
@@ -315,6 +325,9 @@ addition to the L<CHI|general constructor options/constructor>.
 =over
 
 =item root_dir
+
+Accepts a path string or an object that overloads stringification, such
+as L<Path::Tiny>. The driver stores the resulting string.
 
 The cache root defaults to C<< chi-driver-file-<uid> >> in the system
 temporary directory, using the effective user ID at construction time.

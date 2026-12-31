@@ -5,6 +5,8 @@ Revision history for CHI
 Unreleased
 
 * API
+  - Accept objects with string overloading such as Path::Tiny for the
+    File driver's root_dir - RT #145457
   - Add compute_scalar() to cache a single value consistently in all
     caller contexts. Deprecate compute() in favor of compute_scalar()
     without changing its behavior - RT #141024
