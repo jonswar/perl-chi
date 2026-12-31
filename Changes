@@ -4,6 +4,9 @@ Revision history for CHI
 
 0.7  Dec 31, 2026
 
+* Documentation
+  - Clarify what set() returns and how to detect storage errors - RT #106674
+
 * Fixes
   - Prevent recursive L1 and mirror caches from inherited defaults.
     Preserve explicit nesting and report circular definitions - RT #127143

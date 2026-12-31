@@ -1679,6 +1679,22 @@ sub test_metacache : Tests {
     is( $cache->metacache->get('foo'), 5 );
 }
 
+sub test_set_return_value : Tests {
+    my $cache = shift->{cache};
+    my $key = 'medium';
+
+    for my $value ( 'text', 42, 0, '', { items => [ 1, 2 ] } ) {
+        my $result = $cache->set( $key, $value );
+        is( $result, $value, 'set returns the original scalar or reference' );
+        cmp_deeply( $cache->get($key), $value, 'value was stored' );
+    }
+
+    $cache->set( $key, 'original' );
+    my $result = $cache->set( $key, undef );
+    is( $result, undef, 'set with undef returns undef in scalar context' );
+    is( $cache->get($key), 'original', 'undef leaves the entry unchanged' );
+}
+
 sub test_scalar_return_values : Tests {
     my $self  = shift;
     my $cache = $self->{cache};

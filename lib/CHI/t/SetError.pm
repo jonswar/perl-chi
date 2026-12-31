@@ -4,6 +4,7 @@ use strict;
 use warnings;
 use CHI::Test;
 use CHI::Test::Util qw(activate_test_logger);
+use Test::Warn;
 use base qw(CHI::Test::Class);
 
 sub readonly_cache {
@@ -17,17 +18,24 @@ sub readonly_cache {
 }
 
 sub test_set_errors : Tests {
-    my ( $key, $value ) = ( 'medium', 'medium' );
+    my ( $key, $value ) = ( 'medium', 'payload' );
 
     my $error_pattern =
       qr/error during cache set for namespace='.*', key='medium', size=\d+.*: read-only cache/;
     my $log = activate_test_logger();
 
-    my $cache;
+    my ( $cache, $result );
 
     $cache = readonly_cache('ignore');
-    lives_ok( sub { $cache->set( $key, $value ) }, "ignore - lives" );
+    lives_ok( sub { $result = $cache->set( $key, $value ) }, "ignore - lives" );
+    is( $result, $value, 'ignore - returns data despite storage failure' );
     ok( !defined( $cache->get($key) ), "ignore - miss" );
+
+    $cache = readonly_cache('warn');
+    warning_like { $result = $cache->set( $key, $value ) } $error_pattern,
+      'warn - reports storage failure';
+    is( $result, $value, 'warn - returns data despite storage failure' );
+    ok( !defined( $cache->get($key) ), 'warn - miss' );
 
     $cache = readonly_cache('die');
     throws_ok( sub { $cache->set( $key, $value ) },
@@ -36,7 +44,8 @@ sub test_set_errors : Tests {
 
     $log->clear();
     $cache = readonly_cache('log');
-    lives_ok( sub { $cache->set( $key, $value ) }, "log - lives" );
+    lives_ok( sub { $result = $cache->set( $key, $value ) }, "log - lives" );
+    is( $result, $value, 'log - returns data despite storage failure' );
     ok( !defined( $cache->get($key) ), "log - miss" );
     $log->contains_ok(qr/cache get for .* key='medium', .*: MISS/);
     $log->contains_ok($error_pattern);
@@ -46,9 +55,11 @@ sub test_set_errors : Tests {
     $cache = readonly_cache(
         sub {
             ( $err_msg, $err_key ) = @_;
+            return 'handler result';
         }
     );
-    lives_ok( sub { $cache->set( $key, $value ) }, "custom - lives" );
+    lives_ok( sub { $result = $cache->set( $key, $value ) }, "custom - lives" );
+    is( $result, $value, 'custom - returns data instead of handler result' );
     ok( !defined( $cache->get($key) ), "custom - miss" );
     like( $err_msg, $error_pattern, "custom - got msg" );
     is( $err_key, $key, "custom - got key" );

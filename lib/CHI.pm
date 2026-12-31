@@ -515,7 +515,14 @@ L<CHI::CacheObject|CHI::CacheObject> object in the provided SCALARREF.
 =item set( $key, $data, [$expires_in | "now" | "never" | options] )
 
 Associates I<$data> with I<$key> in the cache, overwriting any existing entry.
-Returns I<$data>.
+If I<$data> is C<undef>, C<set> leaves the cache unchanged and returns
+C<undef> in scalar context.
+
+Returns I<$data> even if the driver reports a storage error and the error
+handler returns normally. The return value does not indicate whether the
+write succeeded. For example, a successful write of C<0> returns C<0>.
+To detect storage errors, set C<on_set_error> to C<die>, C<warn>, or a
+custom error handler.
 
 The third argument to C<set> is optional, and may be either a scalar or a hash
 reference. If it is a scalar, it may be the string "now", the string "never",
