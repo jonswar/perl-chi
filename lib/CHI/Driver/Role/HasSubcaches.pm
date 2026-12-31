@@ -3,9 +3,8 @@ package CHI::Driver::Role::HasSubcaches;
 use Moo::Role;
 use CHI::Types qw(:all);
 use MooX::Types::MooseLike::Base qw(:all);
-use Hash::MoreUtils qw(slice_exists);
-use Log::Any qw($log);
-use Scalar::Util qw(weaken);
+use Scalar::Util qw(refaddr);
+use Carp qw(croak);
 use strict;
 use warnings;
 
@@ -22,11 +21,21 @@ sub _non_overridable {
         {
             warn sprintf( "cannot override these keys in a subcache: %s",
                 join( ", ", @nonoverride ) );
-            delete( @$params{@nonoverride} );
         }
     }
     return $params;
 }
+
+# Parent links are weak. Keep the definitions on this branch so cycle
+# detection still works if only a nested cache remains in use.
+after 'BUILD_roles' => sub {
+    my ( $self, $params ) = @_;
+    my $parent = $params->{parent_cache} or return;
+    my $accessor = '_' . $params->{subcache_type} . '_config';
+    $self->{_subcache_path} = [
+        @{ $parent->{_subcache_path} || [] }, $parent->$accessor
+    ];
+};
 
 my @subcache_inherited_params = (
     qw(expires_at expires_in expires_variance namespace on_get_error on_set_error serializer)
@@ -44,12 +53,22 @@ for my $type (qw(l1_cache mirror_cache)) {
         my $self = shift;
         my $config = $self->$config_acc or return undef;
 
+        # A repeated definition on this branch is a cycle. The same
+        # definition in two siblings, or the same driver twice, is valid.
+        croak "Circular subcache configuration for $type"
+          if grep { refaddr($_) == refaddr($config) }
+          @{ $self->{_subcache_path} || [] };
+
         my %inherit = map { ( defined $self->$_ ) ? ( $_ => $self->$_ ) : () }
           @subcache_inherited_params;
+        # Filter a copy so a shared definition retains its identity and
+        # the caller's configuration stays unchanged.
+        my %options = %$config;
+        delete @options{@subcache_nonoverride_params};
         my $build_config = {
             %inherit,
             label => $self->label . ":$type",
-            %$config,
+            %options,
             is_subcache   => 1,
             parent_cache  => $self,
             subcache_type => $type,

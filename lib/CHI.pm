@@ -97,8 +97,18 @@ sub new {
 
     # Combine passed params with defaults
     #
-    %params =
-      ( %$core_defaults, %$storage_defaults, %$namespace_defaults, %params );
+    my %defaults = ( %$core_defaults, %$storage_defaults, %$namespace_defaults );
+    if ( $params{is_subcache} ) {
+        # RT #127143: inherited cache topology would recreate the parent
+        # at every level. Only an explicitly selected storage or inline
+        # options may introduce another level.
+        for my $type (qw(l1_cache mirror_cache)) {
+            delete $defaults{$type};
+            $defaults{$type} = $storage_defaults->{$type}
+              if $params{storage} && exists $storage_defaults->{$type};
+        }
+    }
+    %params = ( %defaults, %params );
 
     # Get driver class from driver or driver_class parameters
     #
@@ -1252,6 +1262,12 @@ created under this root class. e.g.
 
 These can be overridden by namespace defaults, storage settings, or C<new>
 parameters.
+
+Subcaches inherit ordinary defaults, but do not automatically inherit
+C<l1_cache> or C<mirror_cache> from defaults, namespace settings or an
+implicit storage. To nest caches, specify the next level in the subcache
+hash or set its C<storage> to a named storage with its own subcaches.
+Circular definitions raise an exception when the cycle is reached.
 
 =item memoize_cache_objects
 
