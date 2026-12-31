@@ -54,7 +54,10 @@ my ( $path_max, $name_max );
     $path_max = eval { POSIX::PATH_MAX() };
     $name_max = eval { POSIX::NAME_MAX() };
     if ( $^O eq 'MSWin32' ) {
-        $path_max ||= 260;
+        # Windows rename() can fail at 260 UTF-16 code units even when
+        # POSIX reports a larger PATH_MAX. Reserve one unit for the NUL
+        # and honor any smaller positive limit reported by the system.
+        $path_max = 260 unless $path_max && $path_max > 0 && $path_max <= 260;
         $name_max ||= 255;
     }
 }
@@ -415,8 +418,8 @@ without changing C<max_key_length>. Existing files that are accessible at
 their original paths keep their names. C<get_keys> returns the digest for
 keys stored under a digest.
 
-On Windows the fallback limits are 260 UTF-16 code units including the
-terminating NUL for the path and 255 for the filename. Leave enough room
+On Windows the path limit is capped at 260 UTF-16 code units including
+the terminating NUL. The filename limit defaults to 255. Leave enough room
 for the temporary file used during writes. If even the digest or temporary
 file cannot fit, use a shorter root directory or namespace.
 
