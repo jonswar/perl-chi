@@ -370,8 +370,9 @@ Add an L1 cache as a subcache. See L</SUBCACHES>.
 =item max_key_length [INT]
 
 Keys over this size will be L<digested|key_digester>. The default is
-driver-specific; L<CHI::Driver::File|File>, for example, defaults this to 240
-due to file system limits. For most drivers there is no maximum.
+driver-specific. L<CHI::Driver::File> defaults to 248 and also checks the
+complete path and filename against platform limits. For most drivers
+there is no maximum.
 
 =item mirror_cache [HASHREF]
 

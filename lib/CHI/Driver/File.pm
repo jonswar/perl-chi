@@ -8,7 +8,10 @@ use Digest::JHash qw(jhash);
 use File::Basename qw(basename dirname);
 use File::Find qw(find);
 use File::Path qw(mkpath rmtree);
-use File::Spec::Functions qw(catdir catfile splitdir tmpdir);
+use File::Spec::Functions
+  qw(catdir catfile splitdir tmpdir rel2abs file_name_is_absolute);
+use POSIX ();
+use bytes ();
 use Log::Any qw($log);
 use Moo;
 use MooX::Types::MooseLike::Base qw(:all);
@@ -42,6 +45,41 @@ has 'root_dir'          => (
 );
 
 sub _default_root_dir { catdir( tmpdir(), 'chi-driver-file-' . $> ) }
+
+# Some platforms omit one or both POSIX constants. PATH_MAX includes
+# the terminating NUL, while NAME_MAX only counts the filename.
+my ( $path_max, $name_max );
+{
+    local $@;
+    $path_max = eval { POSIX::PATH_MAX() };
+    $name_max = eval { POSIX::NAME_MAX() };
+    if ( $^O eq 'MSWin32' ) {
+        $path_max ||= 260;
+        $name_max ||= 255;
+    }
+}
+
+sub _path_max { $path_max }
+sub _name_max { $name_max }
+
+sub _path_length {
+    my ($path) = @_;
+    return bytes::length($path) unless $^O eq 'MSWin32';
+    # Supplementary characters occupy two UTF-16 code units on Windows.
+    return length($path) unless utf8::is_utf8($path);
+    return length($path) + ( $path =~ tr/\x{10000}-\x{10ffff}// );
+}
+
+sub _too_long {
+    my ( $self, $path, $filename ) = @_;
+    my $name_limit = $self->_name_max;
+    return 1 if $name_limit && $name_limit > 0
+      && _path_length($filename) > $name_limit;
+    my $limit = $self->_path_max;
+    return 0 unless $limit && $limit > 0;
+    $path = rel2abs($path) unless file_name_is_absolute($path);
+    return _path_length($path) >= $limit;
+}
 
 sub BUILDARGS {
     my ( $class, %params ) = @_;
@@ -128,6 +166,8 @@ sub store {
     # store to the destination file directly
     #
     my $temp_file = $self->generate_temporary_filename( $dir, $file );
+    croak "Temporary cache path too long; shorten root_dir or namespace"
+      if defined($temp_file) && $self->_too_long( $temp_file, basename($temp_file) );
     my $store_file = defined($temp_file) ? $temp_file : $file;
 
     write_file( $store_file, $data, $self->{file_create_mode} );
@@ -160,8 +200,22 @@ sub clear {
     $self->_check_default_root;
     my $namespace_dir = $self->path_to_namespace;
     return if !-d $namespace_dir;
-    my $renamed_dir = join( ".", $namespace_dir, unique_id() );
-    rename( $namespace_dir, $renamed_dir );
+    # Appending a UUID to the namespace can push files over PATH_MAX
+    # during removal. Use a sibling outside the escaped namespace format.
+    my $name = basename($namespace_dir);
+    my $id = unique_id();
+    my $target = ".$id";
+    if ( $^O eq 'MSWin32' && length($target) > length($name) ) {
+        # A bare '+' cannot be an escaped namespace. For short names,
+        # mix in the UUID rather than using only the per-process counter.
+        my $token = sprintf( '%08x', jhash($id) ) . $id;
+        $target = length($name) == 1 ? '+' : '.' . substr( $token, 0, length($name) - 1 );
+    }
+    my $renamed_dir = catdir( dirname($namespace_dir), $target );
+    unless ( rename( $namespace_dir, $renamed_dir ) ) {
+        return if $!{ENOENT} && !-d $namespace_dir;
+        die "could not rename '$namespace_dir' to '$renamed_dir': $!";
+    }
     rmtree($renamed_dir);
     die "could not remove '$renamed_dir'"
       if -d $renamed_dir;
@@ -228,10 +282,24 @@ sub path_to_key {
     return undef if !defined($key);
 
     $self->_check_default_root;
-    my @paths = ( $self->path_to_namespace );
+    my $escaped = $self->escape_key($key);
+    my $path = $self->_key_path( $key, $escaped, $dir_ref );
+    return $path unless $self->_too_long( $path, $escaped . $self->file_extension );
 
-    my $orig_key = $key;
-    $key = $self->escape_key($key);
+    # RT #78590: keep accessible legacy files on long-path-aware systems.
+    # Rebuild the bucket as well, so keys returned by get_keys still work.
+    return $path if -f $path;
+    my $digest = $self->digest_key($escaped);
+    $path = $self->_key_path( $digest, $digest, $dir_ref );
+    croak "Cache path too long even after key digestion; "
+        . "shorten root_dir, namespace or file_extension"
+      if $self->_too_long( $path, $digest . $self->file_extension );
+    return $path;
+}
+
+sub _key_path {
+    my ( $self, $orig_key, $key, $dir_ref ) = @_;
+    my @paths = ( $self->path_to_namespace );
 
     # Hack: If key is exactly 32 hex chars, assume it's an md5 digest and
     # take a prefix of it for bucket. Digesting will usually happen in
@@ -308,10 +376,7 @@ the last one "wins") and makes this cache usable in environments like NFS where
 locking might normally be undesirable.
 
 By default, the base filename is the key itself, with unsafe characters escaped
-similar to URL escaping. If the escaped key is larger than L</max_key_length>
-(default 248 characters), it will be L<digested|CHI/key_digester>. You may want
-to lower L</max_key_length> if you are storing a lot of items as long filenames
-can be more expensive to work with.
+similar to URL escaping. See L</max_key_length> for when a digest is used.
 
 The files are evenly distributed within a multi-level directory structure with
 a customizable L</depth>, to minimize the time needed to search for a given
@@ -338,6 +403,23 @@ directories with group or other permissions.
 To share a cache between users, set C<root_dir> explicitly. The above
 checks apply only to the default directory.
 
+=item max_key_length
+
+Defaults to 248. Keys longer than this limit, including keys that grow
+past it after escaping, are replaced with a L<digest|CHI/key_digester>.
+
+The driver also checks the filename including C<file_extension> and the
+absolute path including C<root_dir>, the namespace and bucket directories.
+If either exceeds the platform's reported limit, the driver uses a digest
+without changing C<max_key_length>. Existing files that are accessible at
+their original paths keep their names. C<get_keys> returns the digest for
+keys stored under a digest.
+
+On Windows the fallback limits are 260 UTF-16 code units including the
+terminating NUL for the path and 255 for the filename. Leave enough room
+for the temporary file used during writes. If even the digest or temporary
+file cannot fit, use a shorter root directory or namespace.
+
 =item depth
 
 The number of subdirectories deep to place cache files. Defaults to 2. This
@@ -358,7 +440,7 @@ Defaults to 0666.
 Extension to append to filename. Default is C<.dat>.
 
 =back
-    
+
 =head1 METHODS
 
 =over
@@ -366,8 +448,8 @@ Extension to append to filename. Default is C<.dat>.
 =item path_to_key ( $key )
 
 Returns the full path to the cache file representing $key, whether or not that
-entry exists. Returns the empty list if a valid path cannot be computed, for
-example if the key is too long.
+entry exists. Throws an exception if the path still exceeds the reported
+limit after replacing the key with a digest.
 
 =item path_to_namespace
 

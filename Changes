@@ -10,6 +10,10 @@ Revision history for CHI
   - Clarify what set() returns and how to detect storage errors - RT #106674
 
 * Fixes
+  - File now digests keys when the complete path or filename exceeds
+    platform limits. Keep the max_key_length default of 248 and reuse
+    accessible existing files. Avoid lengthening paths during clear on
+    Windows - RT #78590
   - Round positive backend expiration times up to whole seconds after
     applying expires_on_backend. Preserve zero, negative values and the
     original CHI expiration time. Use the test clock consistently - RT #106092
