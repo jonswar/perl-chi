@@ -12,8 +12,9 @@ Revision history for CHI
 * Fixes
   - File now digests keys when the complete path or filename exceeds
     platform limits. Keep the max_key_length default of 248 and reuse
-    accessible existing files. Avoid lengthening paths during clear on
-    Windows - RT #78590
+    accessible existing files. On Windows, cap the path limit at 260
+    UTF-16 code units including the terminating NUL and avoid lengthening
+    paths during clear - RT #78590
   - Round positive backend expiration times up to whole seconds after
     applying expires_on_backend. Preserve zero, negative values and the
     original CHI expiration time. Use the test clock consistently - RT #106092
@@ -36,6 +37,11 @@ Revision history for CHI
     distinct across cache instances - RT #103912
   - Fix the raw_values default check for Cache::FastMmap 1.45 and
     later - RT #120705, #157630
+  - Use separate temporary directories for FastMmap tests with different
+    cache sizes or page layouts so Windows need not resize mapped files.
+
+* CI
+  - Update actions/checkout to v7.0.1 to run on Node.js 24.
 
 0.63  Dec 22, 2026
 
