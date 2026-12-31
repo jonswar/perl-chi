@@ -1436,11 +1436,67 @@ developing new drivers.
 
 =head1 LOGGING
 
-C<CHI> uses L<Log::Any|Log::Any> for logging events. For example, a debug log
-message is sent with category C<CHI::Driver> for every cache get and set.
+CHI sends messages through L<Log::Any>. Configure an adapter in your
+application to see them.
 
-See L<Log::Any|Log::Any> documentation for how to control where logs get sent,
-if anywhere.
+=head2 Categories and levels
+
+    Category      Level   Events
+    CHI::Driver   DEBUG   Cache writes, hits and misses
+    CHI::Driver   ERROR   Read and write errors handled by the log policy
+    CHI::Stats    INFO    Statistics when enabled and flushed
+
+The default for C<on_get_error> and C<on_set_error> is C<log>. See
+L<CHI::Stats> for how to enable statistics.
+
+=head2 Logging to standard output
+
+    use strict;
+    use warnings;
+    use CHI;
+    use Log::Any::Adapter;
+
+    Log::Any::Adapter->set(
+        { category => 'CHI::Driver' },
+        'Stdout',
+        log_level => 'debug',
+    );
+
+    my $cache = CHI->new( driver => 'Memory', global => 0 );
+    $cache->set('bar', 123);
+    $cache->get('bar');       # HIT
+    $cache->get('missing');   # MISS
+
+=head2 Using Log4perl
+
+For applications using L<Log::Log4perl>, install the optional
+L<Log::Any::Adapter::Log4perl> and replace the adapter setup above with:
+
+    use Log::Log4perl;
+    Log::Log4perl->init('/path/to/foo.l4pconf');
+    Log::Any::Adapter->set( { category => 'CHI::Driver' }, 'Log4perl' );
+
+Use the following configuration in F<foo.l4pconf> to send driver messages
+to the screen. Log4perl uses dots in the logger name.
+
+    log4perl.logger.CHI.Driver = DEBUG, Screen
+    log4perl.appender.Screen = Log::Log4perl::Appender::Screen
+    log4perl.appender.Screen.layout = Log::Log4perl::Layout::SimpleLayout
+
+=head2 Troubleshooting
+
+If you see statistics but no cache accesses, check that the adapter and
+its destination accept C<DEBUG> messages for C<CHI::Driver>. An adapter
+restricted to your application's category will not match C<CHI::Driver>.
+Changing the cache namespace does not change the logging category.
+Try the C<Stdout> example in a separate script to isolate configuration
+problems.
+
+=head2 Sensitive data
+
+Log messages can include cache keys and namespaces. Avoid secrets in
+these fields and restrict access to logs, especially when enabling debug
+output in production.
 
 =head1 STATS
 

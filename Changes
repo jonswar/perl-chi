@@ -5,6 +5,8 @@ Revision history for CHI
 0.7  Dec 31, 2026
 
 * Documentation
+  - Explain CHI logging categories and levels with Stdout and Log4perl
+    examples - RT #108426
   - Clarify what set() returns and how to detect storage errors - RT #106674
 
 * Fixes
