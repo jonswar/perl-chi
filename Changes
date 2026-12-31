@@ -39,6 +39,9 @@ Revision history for CHI
     without changing its behavior - RT #141024
 
 * Tests
+  - Avoid crashes in the multiprocess driver test by starting separate
+    Perl interpreters on Windows. Verify each writer's result even when
+    another writer overwrites the shared key before the parent reads it.
   - Verify that File keeps full URL keys, query strings and hostnames
     distinct across cache instances - RT #103912
   - Fix the raw_values default check for Cache::FastMmap 1.45 and

@@ -11,7 +11,9 @@ use File::Spec::Functions qw(tmpdir);
 use File::Temp qw(tempdir);
 use List::Util qw(shuffle);
 use Scalar::Util qw(weaken);
-use Storable qw(dclone);
+use Storable qw(dclone nstore);
+use POSIX qw(WNOHANG);
+use CHI::Test::Writer ();
 use Test::Warn;
 use Time::HiRes qw(usleep);
 use base qw(CHI::Test::Class);
@@ -2020,79 +2022,74 @@ sub test_multiple_processes : Tests {
     return "does not pass on file driver"
       if $self->new_cache->short_driver_name eq 'File';
 
-    my ( @values, @pids, %valid_values );
-    my $shared_key = $self->{keys}->{medium};
-    my $num_procs  = 4;
-
-    local $SIG{CHLD} = 'IGNORE';
-
-    # Each child continuously writes a unique 10000 byte string to a single shared key
-    #
-    my $child_action = sub {
-        my $p           = shift;
-        my $value       = $values[$p];
-        my $child_cache = $self->new_cache();
-
-        sleep(1);    # Wait for parent to be ready
-        my $child_end_time = time() + 5;
-        while ( time < $child_end_time ) {
-            $child_cache->set( $shared_key, $value );
-        }
-        $child_cache->set( "done$p", 1 );
-    };
-
-    foreach my $p ( 0 .. $num_procs ) {
-        $values[$p] = random_string(10000);
-        $valid_values{ $values[$p] } = $p;
-        if ( my $pid = fork() ) {
-            $pids[$p] = $pid;
-        }
-        else {
-            $child_action->($p);
-            exit;
-        }
+    my $key = $self->{keys}->{medium};
+    my @values = map { random_string(10000) } 0 .. 4;
+    my %valid = map { $_ => 1 } @values;
+    my $cache = $self->new_cache();
+    my ( $file, @includes );
+    if ( $^O eq 'MSWin32' ) {
+        # Avoid emulated fork inside Test::Class's localized Test::Builder::ok.
+        $file = File::Spec->catfile( tempdir( CLEANUP => 1 ), 'writers' );
+        nstore( [ $self->testing_chi_root_class, [ $self->new_cache_options ],
+                $key, \@values ], $file );
+        @includes = map { "-I$_" } grep { !ref } @INC;
     }
 
-    # Parent continuously gets shared key, makes sure it is one of the valid values.
-    # Loop until we see done flag for each child process, or until 10 secs pass.
-    # At end make sure we saw each process's value once.
-    #
-    my ( %seen, $error );
-    my $parent_end_time = time() + 10;
-    my $parent_cache    = $self->new_cache();
-    while ( !$error ) {
-        for ( my $i = 0 ; $i < 100 ; $i++ ) {
-            my $value = $parent_cache->get($shared_key);
-            if ( defined($value) ) {
-                if ( defined( my $p = $valid_values{$value} ) ) {
-                    $seen{$p} = 1;
-                }
-                else {
-                    $error = "got invalid value '$value' from shared key";
-                    last;
+    my %writers;
+    my $success = eval {
+        for my $id ( 0 .. $#values ) {
+            my $pid;
+            if ( $^O eq 'MSWin32' ) {
+                $pid = system 1, $^X, @includes, '-MCHI::Test::Writer',
+                  '-e', 'CHI::Test::Writer::run(@ARGV)', '--', $file, $id;
+                die "Cannot start writer $id: $!" if $pid <= 0;
+            }
+            else {
+                $pid = fork();
+                die "Cannot fork writer $id: $!" unless defined $pid;
+                if ( !$pid ) {
+                    my $ok = eval {
+                        CHI::Test::Writer::write_cache(
+                            $self->new_cache(), $key, $id, $values[$id] );
+                        1;
+                    };
+                    warn $@ unless $ok;
+                    POSIX::_exit( $ok ? 0 : 1 );
                 }
             }
+            $writers{$pid} = $id;
         }
-        if ( !grep { !$parent_cache->get("done$_") } ( 0 .. $num_procs ) ) {
-            last;
-        }
-        if ( time() >= $parent_end_time ) {
-            $error = "did not see all done flags after 10 secs";
-        }
-    }
 
-    if ( !$error ) {
-        if ( my ($p) = grep { !$seen{$_} } ( 0 .. $num_procs ) ) {
-            $error = "never saw value from process $p";
+        my $deadline = time() + 30;
+        while (%writers) {
+            die "Timed out waiting for writers" if time() >= $deadline;
+            my $value = $cache->get($key);
+            die "Invalid shared value" if defined $value && !$valid{$value};
+            for my $pid ( keys %writers ) {
+                my $result = waitpid( $pid, WNOHANG );
+                next if !$result;
+                my $status = $?;
+                my $id = delete $writers{$pid};
+                die "Cannot wait for writer $id: $!" if $result < 0;
+                die "Writer $id failed (status $status)" if $status;
+            }
         }
+        my $last = $cache->get($key);
+        die "Missing or invalid final shared value"
+          unless defined $last && $valid{$last};
+        for my $id ( 0 .. $#values ) {
+            my $done = $cache->get("done$id");
+            die "Missing or invalid result from writer $id"
+              unless defined $done && $done eq $values[$id];
+        }
+        1;
+    };
+    my $error = $@;
+    for my $pid ( keys %writers ) {
+        kill 9, $pid;
+        waitpid( $pid, 0 );
     }
-
-    if ($error) {
-        ok( 0, $error );
-    }
-    else {
-        ok( 1, "passed" );
-    }
+    ok( $success, $error || "all writers finished with intact cache values" );
 }
 
 1;
