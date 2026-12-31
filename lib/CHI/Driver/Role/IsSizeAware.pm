@@ -1,6 +1,5 @@
 package CHI::Driver::Role::IsSizeAware;
 
-use Carp::Assert;
 use Moo::Role;
 use MooX::Types::MooseLike::Base qw(:all);
 use CHI::Types qw(:all);
@@ -124,8 +123,8 @@ sub discard_to_size {
                 }
             }
             else {
-                affirm { $self->is_empty }
-                "iterator returned undef, cache should be empty";
+                # Another writer may have added keys since the iterator
+                # took its snapshot. Exhaustion only ends this pass (#35).
                 last;
             }
             if ( time > $end_time ) {
@@ -134,8 +133,11 @@ sub discard_to_size {
             }
         }
     };
+    # Saving the size may run another eval and overwrite $@. Preserve
+    # any discard error so it reaches the caller after the update.
+    my $error = $@;
     $self->_set_size($size);
-    die $@ if $@;
+    die $error if $error;
 }
 
 sub _get_iterator_for_discard_policy {

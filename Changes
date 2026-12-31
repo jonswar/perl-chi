@@ -10,6 +10,9 @@ Revision history for CHI
   - Clarify what set() returns and how to detect storage errors - RT #106674
 
 * Fixes
+  - Avoid an assertion failure in discard_to_size() when concurrent
+    writes leave keys outside the iterator's snapshot. Preserve discard
+    errors while saving the cache size - GitHub #35
   - File now digests keys when the complete path or filename exceeds
     platform limits. Keep the max_key_length default of 248 and reuse
     accessible existing files. On Windows, cap the path limit at 260
