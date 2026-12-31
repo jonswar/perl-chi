@@ -326,6 +326,19 @@ If set to a number greater than 1 (e.g. 1.25), the time until expiration will
 be multiplied by that number before being passed to the backend driver. This
 gives you a customizable window of opportunity to retrieve expired items.
 
+At each write, CHI multiplies the remaining time by C<expires_on_backend>
+and rounds positive results up to whole seconds. For example, five seconds
+remaining with a multiplier of 1.25 gives the driver seven seconds (6.25
+rounded up). C<get> still treats the entry as expired after five seconds.
+Avoid negative multipliers because they reverse the sign of the remaining
+time.
+
+For entries set to C<never>, CHI omits the backend expiration argument.
+CHI passes zero and negative results unchanged. Drivers handle conversion
+to backend-specific expiration values. Check the driver's
+documentation if the backend assigns a special meaning to zero or to
+long durations.
+
 =item key_digester [STRING|HASHREF|OBJECT]
 
 Digest algorithm to use on keys longer than L</max_key_length> - e.g. "MD5",

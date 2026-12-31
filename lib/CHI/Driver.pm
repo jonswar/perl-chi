@@ -18,6 +18,7 @@ use Hash::MoreUtils qw(slice_grep);
 use Log::Any qw($log);
 use Moo;
 use MooX::Types::MooseLike::Base qw(:all);
+use POSIX qw(ceil);
 use Scalar::Util qw(blessed);
 use Time::Duration;
 use Time::HiRes qw(gettimeofday);
@@ -482,11 +483,13 @@ sub set_object {
 
     my $data               = $obj->pack_to_data();
     my $expires_on_backend = $self->expires_on_backend;
-    my @expires_in         = (
-        $expires_on_backend && $obj->expires_at < CHI_Max_Time
-        ? ( ( $obj->expires_at - time ) * $expires_on_backend )
-        : ()
-    );
+    my @expires_in;
+    if ( $expires_on_backend && $obj->expires_at < CHI_Max_Time ) {
+        my $time = $Test_Time || time();
+        my $remaining = ( $obj->expires_at - $time ) * $expires_on_backend;
+        # A driver truncating a positive fraction to zero may store it forever.
+        push @expires_in, $remaining > 0 ? ceil($remaining) : $remaining;
+    }
     eval { $self->store( $key, $data, @expires_in ) };
     if ( my $error = $@ ) {
         $self->{ns_stats}->{'set_errors'}++ if defined( $self->{ns_stats} );

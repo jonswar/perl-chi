@@ -10,6 +10,9 @@ Revision history for CHI
   - Clarify what set() returns and how to detect storage errors - RT #106674
 
 * Fixes
+  - Round positive backend expiration times up to whole seconds after
+    applying expires_on_backend. Preserve zero, negative values and the
+    original CHI expiration time. Use the test clock consistently - RT #106092
   - Prevent recursive L1 and mirror caches from inherited defaults.
     Preserve explicit nesting and report circular definitions - RT #127143
 

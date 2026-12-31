@@ -114,10 +114,25 @@ Associate I<$data> with I<$key> in the namespace, overwriting any existing
 entry.  Called by L</set>. I<$data> will contain any necessary metadata,
 including expiration options, so you can just store it as a single block.
 
-I<$expires_in> is optionally the number of seconds from now when the entry will
-expire. This will only be passed if L<CHI/expires_on_backend> is set. If your
-driver does not support expiration, or if you'd rather just let CHI manage
-expiration, you can ignore this.
+CHI omits I<$expires_in> when C<expires_on_backend> is zero or the entry
+never expires. Otherwise the argument is a relative duration in seconds:
+
+    ($expires_at - $current_time) * $expires_on_backend
+
+CHI uses the final expiration time, even when C<expires_variance> is set.
+It rounds positive results up to whole seconds after multiplication, so a
+positive duration below one second becomes one second. Zero and negative
+results, including negative fractions, are passed unchanged.
+Test for a defined argument so that zero remains distinguishable
+from an omitted argument. For a positive multiplier, a nonpositive duration
+means the entry should already be expired. C<expire> can produce such a
+write for an existing key.
+
+Drivers that support backend expiration should handle immediate
+expiration and conversion to the backend's time format. For example,
+Memcached interprets zero as no expiration and values above 30 days as
+Unix timestamps. CHI passes relative seconds even above that threshold.
+Drivers that leave expiration entirely to CHI can ignore I<$expires_in>.
 
 =item fetch ( $self, $key )
 
