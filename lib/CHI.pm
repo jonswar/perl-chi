@@ -1619,15 +1619,13 @@ mailing list:
 
     http://groups.google.com/group/perl-cache-discuss
 
-Bugs and feature requests will be tracked at RT:
+Please report bugs and request features on
+L<GitHub Issues|https://github.com/jonswar/perl-chi/issues>.
 
-    http://rt.cpan.org/NoAuth/Bugs.html?Dist=CHI
-    bug-chi@rt.cpan.org
+Browse the L<source code|https://github.com/jonswar/perl-chi> or clone
+the repository:
 
-The latest source code can be browsed and fetched at:
-
-    http://github.com/jonswar/perl-chi/tree/master
-    git clone git://github.com/jonswar/perl-chi.git
+    git clone https://github.com/jonswar/perl-chi.git
 
 =head1 ACKNOWLEDGMENTS
 

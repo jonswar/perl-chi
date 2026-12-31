@@ -6,7 +6,7 @@ use CHI::Test;
 use File::Temp qw(tempdir);
 use base qw(CHI::Test::Class);
 
-# A place for testing obscure bug fixes. When possible, test will be named for RT ticket.
+# A place for testing obscure bug fixes. When possible, name tests after the issue.
 
 sub test_48998 : Tests {
     my $cache = CHI->new( driver => 'Memory', global => 1 );

@@ -43,6 +43,10 @@ Revision history for CHI
 * CI
   - Update actions/checkout to v7.0.1 to run on Node.js 24.
 
+* Maintenance
+  - Use GitHub Issues as the canonical bug tracker instead of RT
+    - GitHub #37
+
 0.63  Dec 22, 2026
 
 * Security fixes
