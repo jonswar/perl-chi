@@ -1580,9 +1580,23 @@ sub test_size_awareness_with_subcaches : Tests {
     $is_not_size_aware->($cache);
     $is_size_aware->($l1_cache);
 
+    # Evicting a key from the main cache also removes it from L1. With
+    # arbitrary eviction this can leave L1 below the expected size (#30).
+    # Both caches should evict oldest first: key0, key1, ... in numeric order.
+    my $oldest_first = sub {
+        my $c = shift;
+        my @keys = sort { substr( $a, 3 ) <=> substr( $b, 3 ) } $c->get_keys;
+        return sub { shift @keys };
+    };
     $cache = $self->new_cleared_cache(
-        l1_cache => { driver => 'Memory', datastore => {}, max_size => 99 },
-        max_size => 199
+        l1_cache => {
+            driver         => 'Memory',
+            datastore      => {},
+            max_size       => 99,
+            discard_policy => $oldest_first,
+        },
+        max_size       => 199,
+        discard_policy => $oldest_first,
     );
     $set_values->();
     $is_size_aware->($cache);

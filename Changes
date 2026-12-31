@@ -39,6 +39,8 @@ Revision history for CHI
     later - RT #120705, #157630
   - Use separate temporary directories for FastMmap tests with different
     cache sizes or page layouts so Windows need not resize mapped files.
+  - Evict the oldest keys first in the subcache size test to prevent
+    intermittent L1 size and key count failures - GitHub #30
 
 * CI
   - Update actions/checkout to v7.0.1 to run on Node.js 24.
