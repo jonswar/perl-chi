@@ -32,6 +32,8 @@ Revision history for CHI
     without changing its behavior - RT #141024
 
 * Tests
+  - Verify that File keeps full URL keys, query strings and hostnames
+    distinct across cache instances - RT #103912
   - Fix the raw_values default check for Cache::FastMmap 1.45 and
     later - RT #120705, #157630
 
