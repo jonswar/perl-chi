@@ -1271,6 +1271,9 @@ sub test_stats : Tests {
     $cache->compute( $key, undef, $code );
     $cache->compute( $key, undef, $code );
 
+    my $scalar_cache = $self->new_cache( namespace => 'Scalar' );
+    $scalar_cache->compute_scalar( $key, undef, $code ) for 1 .. 3;
+
     my $log   = activate_test_logger();
     my $label = $cache->label;
     $log->empty_ok();
@@ -1283,6 +1286,9 @@ sub test_stats : Tests {
     );
     $log->contains_ok(
         qr/CHI stats: \{"absent_misses":1,"compute_time_ms":\d+,"computes":1,"end_time":\d+,"get_time_ms":\d+,"hits":2,"label":"$label","namespace":"Baz","root_class":"CHI","set_key_size":6,"set_time_ms":\d+,"set_value_size":44,"sets":1,"start_time":\d+\}/
+    );
+    $log->contains_ok(
+        qr/CHI stats: \{"absent_misses":1,"compute_time_ms":\d+,"computes":1,"end_time":\d+,"get_time_ms":\d+,"hits":2,"label":"$label","namespace":"Scalar","root_class":"CHI","set_key_size":6,"set_time_ms":\d+,"set_value_size":44,"sets":1,"start_time":\d+\}/
     );
     $log->empty_ok();
 
@@ -1726,7 +1732,7 @@ sub test_missing_params : Tests {
 
     # These methods require a key
     foreach my $method (
-        qw(get get_object get_expires_at exists_and_is_expired is_valid set expire compute get_multi_arrayref get_multi_hashref set_multi remove_multi)
+        qw(get get_object get_expires_at exists_and_is_expired is_valid set expire compute compute_scalar get_multi_arrayref get_multi_hashref set_multi remove_multi)
       )
     {
         throws_ok(
@@ -1739,6 +1745,23 @@ sub test_missing_params : Tests {
 
 sub test_compute : Tests {
     my $self  = shift;
+    my $cache = $self->{cache};
+
+    $self->_check_compute_options('compute');
+
+    # Test wantarray
+    $cache->clear();
+    my $compute_list = sub {
+        $cache->compute( 'foo', {}, sub { ( int( rand(10000) ) ) x 5 } );
+    };
+    my @list1 = $compute_list->();
+    my @list2 = $compute_list->();
+    is( scalar(@list1), 5, "list has 5 items" );
+    cmp_deeply( \@list1, \@list2, "lists are the same" );
+}
+
+sub _check_compute_options {
+    my ( $self, $method ) = @_;
     my $cache = $self->{cache};
 
     # Test current arg order and pre-0.40 arg order
@@ -1758,23 +1781,58 @@ sub test_compute : Tests {
         }
         $cache->clear;
         is( $cache->get('foo'), undef, "miss" );
-        is( $cache->compute( 'foo', @args1 ), 5, "compute - 5" );
+        is( $cache->$method( 'foo', @args1 ), 5, "$method - 5" );
         is( $cache->get('foo'), 5, "hit - 5" );
         is( $cache->get_object('foo')->expires_at, $expire_time,
             "expire time" );
-        is( $cache->compute( 'foo', @args2 ), 6, "compute - 6" );
+        is( $cache->$method( 'foo', @args2 ), 6, "$method - 6" );
         is( $cache->get('foo'), 6, "hit - 6" );
     }
+}
 
-    # Test wantarray
-    $cache->clear();
-    my $compute_list = sub {
-        $cache->compute( 'foo', {}, sub { ( int( rand(10000) ) ) x 5 } );
+sub test_compute_scalar : Tests {
+    my $self  = shift;
+    my $cache = $self->{cache};
+    $self->_check_compute_options('compute_scalar');
+    $cache->clear;
+
+    # RT #141024 - the first caller must not determine the stored type.
+    my $calls = 0;
+    my $code = sub {
+        $calls++;
+        return !defined(wantarray) ? 'void' : wantarray ? 'list' : 'scalar';
     };
-    my @list1 = $compute_list->();
-    my @list2 = $compute_list->();
-    is( scalar(@list1), 5, "list has 5 items" );
-    cmp_deeply( \@list1, \@list2, "lists are the same" );
+    my @list = $cache->compute_scalar( 'key0', undef, $code );
+    cmp_deeply( \@list, ['scalar'], 'list miss returns one scalar' );
+    is( $cache->get('key0'), 'scalar', 'get sees the unwrapped value' );
+    my $hit = $cache->compute_scalar( 'key0', undef, $code );
+    is( $hit, 'scalar', 'scalar hit after list miss' );
+
+    my $value = $cache->compute_scalar( 'key1', undef, $code );
+    is( $value, 'scalar', 'scalar miss' );
+    @list = $cache->compute_scalar( 'key1', undef, $code );
+    cmp_deeply( \@list, ['scalar'], 'list hit after scalar miss' );
+    $cache->compute_scalar( 'key2', undef, $code );
+    is( $cache->get('key2'), 'scalar', 'void caller still computes a scalar' );
+    is( $calls, 3, 'callback runs once per miss' );
+
+    my $items = [ 1 .. 5 ];
+    @list = $cache->compute_scalar( 'key3', '5min', sub { $items } );
+    cmp_deeply( \@list, [$items], 'array reference stays intact on miss' );
+    cmp_deeply( $cache->get('key3'), $items, 'no extra array wrapper' );
+    @list = $cache->compute_scalar( 'key3', undef, $code );
+    cmp_deeply( \@list, [$items], 'array reference stays intact on hit' );
+
+    foreach my $stored ( 0, '', { foo => 1 }, $items ) {
+        $cache->set( 'key4', $stored );
+        @list = $cache->compute_scalar( 'key4', undef, $code );
+        cmp_deeply( \@list, [$stored], 'set value returned as one item' );
+    }
+    is( $calls, 3, 'hits never invoke the callback' );
+
+    eval { $cache->compute_scalar( 'key5', undef, sub { die "failed\n" } ) };
+    is( $@, "failed\n", 'callback exception propagates' );
+    is( $cache->get('key5'), undef, 'failed computation is not cached' );
 }
 
 sub test_compress_threshold : Tests {

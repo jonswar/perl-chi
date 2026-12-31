@@ -523,6 +523,11 @@ sub expire {
     }
 }
 
+sub compute_scalar {
+    my $self = shift;
+    return scalar $self->compute(@_);
+}
+
 sub compute {
     my $self      = shift;
     my $key       = shift;

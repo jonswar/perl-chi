@@ -263,14 +263,12 @@ cache
 
 =item *
 
-C<compute_time_ms> - Total time spent computing missed results in
-L<compute|CHI/compute>, in ms (divide by number of computes to get average).
-i.e. the amount of time spent in the code reference passed as the third
-argument to compute().
+C<compute_time_ms> - Total time in milliseconds spent running callbacks on
+cache misses for C<compute_scalar> and C<compute>.
 
 =item *
 
-C<computes> - Number of L<compute|CHI/compute> calls
+C<computes> - Number of completed callback executions for these methods.
 
 =item *
 

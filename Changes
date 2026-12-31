@@ -4,6 +4,11 @@ Revision history for CHI
 
 Unreleased
 
+* API
+  - Add compute_scalar() to cache a single value consistently in all
+    caller contexts. Deprecate compute() in favor of compute_scalar()
+    without changing its behavior - RT #141024
+
 * Tests
   - Fix the raw_values default check for Cache::FastMmap 1.45 and
     later - RT #120705, #157630

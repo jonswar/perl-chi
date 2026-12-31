@@ -210,7 +210,7 @@ CHI - Unified cache handling interface
         $customer = get_customer_from_db($name);
         $cache->set( $name, $customer, "10 minutes" );
     }
-    my $customer2 = $cache->compute($name2, "10 minutes", sub {
+    my $customer2 = $cache->compute_scalar($name2, "10 minutes", sub {
         get_customer_from_db($name2)
     });
     $cache->remove($name);
@@ -565,12 +565,14 @@ as soon as it is determined to be expired. But it's something to be aware of.
 
 =back
 
-=item compute( $key, $options, $code )
+=item compute_scalar( $key, $options, $code )
 
 Combines the C<get> and C<set> operations in a single call. Attempts to get
 I<$key>; if successful, returns the value. Otherwise, calls I<$code> and uses
-the return value as the new value for I<$key>, which is then returned. Caller
-context (scalar or list) is respected.
+the return value as the new value for I<$key>, which is then returned. The callback always runs in
+scalar context, even when the caller uses list or void context. In list
+context the method returns one item. To cache multiple values, return an
+array reference explicitly.
 
 I<$options> can be undef, a scalar, or a hash reference. If it is undef, it has
 no effect. If it is a scalar, it is treated as the C<expires_in> duration and
@@ -578,31 +580,39 @@ passed as the third argument to C<set>. If it is a hash reference, it may
 contain name/value pairs for both C<get> and C<set>.  e.g.
 
     # No expiration
-    my $value = $cache->compute($key, undef, sub {
+    my $value = $cache->compute_scalar($key, undef, sub {
         # compute and return value for $key here
     });
 
     # Expire in 5 minutes
-    my $value = $cache->compute($key, '5min', sub {
+    my $value = $cache->compute_scalar($key, '5min', sub {
         # compute and return value for $key here
     });
 
     # Expire in 5 minutes or when a particular condition occurs
-    my $value = $cache->compute($key,
+    my $value = $cache->compute_scalar($key,
         { expires_in => '5min', expire_if => sub { ... } },
         sub {
            # compute and return value for $key here
     });
 
-    # List context
-    my @value = $cache->compute($key, '5min', sub {
-        ...
-        return @some_list;
+    my $values = $cache->compute_scalar($key, '5min', sub {
+        return [ @some_list ];
     });
+    my @values = @$values;
 
-This method will eventually support the ability to recompute a value in the
-background just before it actually expires, so that users are not impacted by
-recompute time.
+=item compute( $key, $options, $code )
+
+B<Deprecated.> Use C<compute_scalar> instead. The options are the same.
+
+For backward compatibility, C<compute> calls the callback in list context
+when called in list context, stores the list as an array reference and
+dereferences the cached value on return. A scalar caller receives the
+stored value directly. Mixing contexts for the same key can therefore
+return an unexpected reference or throw an exception.
+
+When migrating a list caller, return an array reference explicitly as shown
+above. Existing cached lists are already array references.
 
 Note: Prior to version 0.40, the last two arguments were in reverse order; both
 will be accepted for backward compatibility. We think the coderef looks better
