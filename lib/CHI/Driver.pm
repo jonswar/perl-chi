@@ -678,12 +678,12 @@ sub get_multi_hashref {
 
 sub set_multi {
     my $self = shift;
+    croak "must specify key_values" unless defined $_[0];
     $self->store_multi(@_);
 }
 
 sub store_multi {
     my ( $self, $key_values, $set_options ) = @_;
-    croak "must specify key_values" unless defined($key_values);
 
     while ( my ( $key, $value ) = each(%$key_values) ) {
         $self->set( $key, $value, $set_options );

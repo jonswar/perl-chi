@@ -173,13 +173,16 @@ I<$keys> and call fetch for each.
 
 This method is called by L<get_multi_arrayref> and L<get_multi_hashref>.
 
-=item store_multi ( $key_data, $options )
+=item store_multi ( $key_values, $set_options )
 
-Override this if you want to efficiently process multiple stores. I<$key_data>
-is a hash of keys and data that should be stored. The default will iterate over
-I<$key_data> and call store for each pair.
+L<CHI/set_multi> checks that I<$key_values> is defined, then passes the
+original hash reference and any set options to this method unchanged.
+The default implementation calls C<set> for each key/value pair.
 
-This method is called by L<set_multi>.
+Keys have not yet been transformed and values have not been packed for
+C<store>. If you override this method, you are responsible for preserving
+the behavior of C<set>, including key transformation, serialization,
+expiration and error handling.
 
 =back
 

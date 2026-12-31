@@ -10,6 +10,9 @@ Revision history for CHI
   - Clarify what set() returns and how to detect storage errors - RT #106674
 
 * Fixes
+  - Reject missing or undefined key_values in set_multi() even when a
+    driver overrides store_multi(). Document that store_multi() receives
+    the original keys, values and set options - RT #98679
   - Avoid an assertion failure in discard_to_size() when concurrent
     writes leave keys outside the iterator's snapshot. Preserve discard
     errors while saving the cache size - GitHub #35
