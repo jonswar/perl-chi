@@ -21,13 +21,21 @@ sub new_cache_options {
     return ( $self->SUPER::new_cache_options(), root_dir => $root_dir );
 }
 
+# Windows cannot resize a file while another cache still has it mapped.
+# Give each cache with its own size or page layout a fresh backing file.
+sub _fresh_cache {
+    my $self = shift;
+    return $self->new_cache(
+        root_dir => tempdir( "chi-driver-fastmmap-XXXX", TMPDIR => 1, CLEANUP => 1 ),
+        @_
+    );
+}
+
 sub test_fm_cache : Tests {
     my ($self) = @_;
 
     # Create brand new cache and check defaults
-    my $cache =
-      $self->new_cache( root_dir =>
-          tempdir( "chi-driver-fastmmap-XXXX", TMPDIR => 1, CLEANUP => 1 ) );
+    my $cache = $self->_fresh_cache();
 
     my $fm_cache = $cache->fm_cache();
     isa_ok( $fm_cache, 'Cache::FastMmap' );
@@ -49,14 +57,14 @@ sub test_fm_cache : Tests {
 sub test_parameter_passthrough : Tests {
     my ($self) = @_;
 
-    my $cache = $self->new_cache( cache_size => '500k' );
+    my $cache = $self->_fresh_cache( cache_size => '500k' );
 
     # The number gets munged by FastMmap so it's not equal to 500 * 1024
     is( $cache->fm_cache()->{cache_size},
         589824,
         'cache_size parameter is passed to Cache::FastMmap constructor' );
 
-    $cache = $self->new_cache( page_size => 5000, num_pages => 11 );
+    $cache = $self->_fresh_cache( page_size => 5000, num_pages => 11 );
 
     # Same here, it won't be equal to 5000 * 11
     is( $cache->fm_cache()->{cache_size}, 45056,
@@ -67,7 +75,7 @@ sub test_parameter_passthrough : Tests {
 sub test_value_too_large : Tests {
     my ($self) = @_;
 
-    my $cache = $self->new_cache(
+    my $cache = $self->_fresh_cache(
         page_size    => '4k',
         num_pages    => 11,
         on_set_error => 'die'
