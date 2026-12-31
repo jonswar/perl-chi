@@ -1345,6 +1345,11 @@ entry in a multi-level directory structure
 
 =item *
 
+L<CHI::Driver::DB_File> - One local Berkeley DB file per namespace.
+Requires the optional L<DB_File> module.
+
+=item *
+
 L<CHI::Driver::FastMmap|CHI::Driver::FastMmap> - Shared memory interprocess
 cache via mmap'ed files
 

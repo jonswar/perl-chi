@@ -2,7 +2,11 @@ Revision history for CHI
 
 ** denotes an incompatible change
 
-Unreleased
+0.7  Dec 31, 2026
+
+* Drivers
+  - Add optional CHI::Driver::DB_File with private cache directories and
+    per-namespace file locking - RT #145458
 
 * API
   - Accept objects with string overloading such as Path::Tiny for the
